@@ -1,31 +1,3 @@
--- MountEiger EatTheWorld Safety Guard V5 — UPDATED
--- Base: decoded MountEiger_SafetyGuard_V4_OBF_FIXED2.
--- V5 update: Replace Instance; a new execution shuts down the prior registered instance.
--- Integration: replaced TP Slam UI/process with manual PlayerGrab (130px, no follow/retry).
--- PlayerGrab update: no origin save/return; one-shot teleport + fresh Grab trigger with short debounce.
--- UI folders: AutoFarm (6), Character (6), Combat (6), Defense (8).
--- Header: EatTheWorld with collapse (-) and close (×) controls.
--- Emergency Stop integration is intentionally omitted per user request.
--- Original V2 and V4 source files remain untouched.
-
--- MountEiger Safety Guard V4 changelog:
--- 1) Reworked AutoFarm lifecycle cleanup into an idempotent cleanup path.
--- 2) Tracks/disconnects Heartbeat, Humanoid.Died, CharacterAdded and CharacterRemoving connections.
--- 3) Uses bounded character-component waits and generation checks to reject stale respawns.
--- 4) Restores the original Enabled states of LocalChunkManager and Animate.
--- 5) Restores Map/Chunks to their original parent references, not an assumed Workspace parent.
--- 6) Protects Heartbeat work and worker cleanup from runtime errors; preserves existing farm logic/timers.
--- 7) Leaves UI, ESP cadence and remote/event behavior from V3 unchanged.
--- Base: MountEiger_SafetyGuard_V3.txt. Original master remains untouched.
-
--- MountEiger Safety Guard V2 changelog:
--- 1) ESP polling no longer runs permanently while ESP is OFF.
--- 2) Existing ESP ON/OFF toggle starts and invalidates the update loop.
--- 3) Fixed 1.5-second refresh interval while enabled; no randomized timing.
--- 4) Generation token prevents duplicate loops during rapid ON/OFF toggles.
--- 5) ESP cards are disabled immediately when toggled OFF.
--- Base: MountEiger_SafetyGuard_V1.txt. Original master remains untouched.
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
@@ -4131,11 +4103,27 @@ autoSection:CreateToggle("Auto Farm", function(enabled)
 
             restoreCharacterComponents(activeAutoCharacter)
 
-            local currentCharacter = activeAutoCharacter
+            -- Restore normal manual character control after AutoFarm is turned OFF.
+            -- AutoFarm must not leave the Humanoid in Physics/PlatformStand or the
+            -- root part anchored, otherwise manual Grab/Eat/Throw can stop responding.
+            local currentCharacter = activeAutoCharacter or LocalPlayer.Character
             local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
+            local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart")
+            if currentRoot then
+                pcall(function()
+                    currentRoot.Anchored = false
+                end)
+            end
             if currentHumanoid and currentHumanoid.Parent and currentHumanoid.Health > 0 then
                 pcall(function()
+                    currentHumanoid.PlatformStand = false
+                    currentHumanoid.Sit = false
                     currentHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    task.defer(function()
+                        if currentHumanoid.Parent and currentHumanoid.Health > 0 then
+                            currentHumanoid:ChangeState(Enum.HumanoidStateType.Running)
+                        end
+                    end)
                 end)
             end
 
@@ -4347,12 +4335,8 @@ autoSection:CreateToggle("Auto Farm", function(enabled)
                 pauseServer()
             end)
 
-            if localChunkManager then
-                pcall(function() localChunkManager.Enabled = false end)
-            end
-            if animate then
-                pcall(function() animate.Enabled = false end)
-            end
+            -- Keep LocalChunkManager and Animate enabled while AutoFarm runs.
+            -- Disabling them can leave manual Grab/Eat/Throw unresponsive after OFF.
         end
 
         local ok, err = xpcall(function()
@@ -4675,6 +4659,11 @@ autoSection:CreateToggle("Auto Eat", function(enabled)
     Message("Auto Eat", enabled and "Auto Eat enabled" or "Auto Eat disabled", 2)
 
     if not enabled then
+        local character = LocalPlayer.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if root then
+            pcall(function() root.Anchored = false end)
+        end
         return
     end
 
