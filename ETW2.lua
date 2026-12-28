@@ -3927,6 +3927,46 @@ end
 mainUI = UI:NewWindow("Eat The World")
 local autoSection = mainUI:NewSection("AutoFarm")
 local candyEarnedTotal = 0
+local ornamentsEarnedTotal = 0
+
+-- Ornament tracker: only the local player's owned Ornament is eligible.
+-- Count an Ornament after it was touched and subsequently leaves Workspace.
+local ornamentLootTargets = {}
+local ornamentLootLastTouch = setmetatable({}, {__mode = "k"})
+local pendingOrnamentPickup = setmetatable({}, {__mode = "k"})
+local ornamentLootTouchWarned = false
+
+local function isOrnamentLoot(obj)
+    return obj and obj:IsA("BasePart") and obj.Name == "Ornament"
+end
+
+local function registerOrnamentLoot(obj)
+    if isOrnamentLoot(obj) then
+        ornamentLootTargets[obj] = true
+    end
+end
+
+local function unregisterOrnamentLoot(obj)
+    if not ornamentLootTargets[obj] then return end
+    ornamentLootTargets[obj] = nil
+    ornamentLootLastTouch[obj] = nil
+    if pendingOrnamentPickup[obj] then
+        pendingOrnamentPickup[obj] = nil
+        ornamentsEarnedTotal = ornamentsEarnedTotal + 1
+    end
+end
+
+for _, obj in ipairs(Workspace:GetDescendants()) do
+    registerOrnamentLoot(obj)
+end
+local ornamentLootAddedConnection = Workspace.DescendantAdded:Connect(registerOrnamentLoot)
+local ornamentLootRemovingConnection = Workspace.DescendantRemoving:Connect(unregisterOrnamentLoot)
+
+local function canCollectOwnedOrnament(item)
+    if not isOrnamentLoot(item) or not item.Parent then return false end
+    local owner = item:FindFirstChild("Owner")
+    return owner ~= nil and tostring(owner.Value) == LocalPlayer.Name
+end
 
 -- Candy Loot tracker adapted from the working CANGCUD collector.
 -- Counts a Candy only after it was touched and subsequently leaves Workspace.
@@ -4226,6 +4266,7 @@ autoSection:CreateToggle("Auto Farm", function(enabled)
                         .. "\nDaily Income: " .. dayEarn
                         .. "\nBlock Count: " .. numChunks
                         .. "\nCandy Count: " .. candyEarnedTotal
+                        .. "\nOrnament Count: " .. ornamentsEarnedTotal
 
                     hum:ChangeState(Enum.HumanoidStateType.Physics)
                     grab:FireServer()
@@ -4538,6 +4579,23 @@ autoSection:CreateToggle("Auto Collect", function(enabled)
                         end
                     elseif not item.Parent then
                         unregisterCandyLoot(item)
+                    end
+                end
+
+                -- Collect only Ornaments owned by the local player; ignore other players' items.
+                for item in pairs(ornamentLootTargets) do
+                    if item.Parent and canCollectOwnedOrnament(item) then
+                        local previous = ornamentLootLastTouch[item] or 0
+                        if now - previous >= candyLootTouchCooldown then
+                            ornamentLootLastTouch[item] = now
+                            local touched = pcall(function()
+                                firetouchinterest(root, item, 0)
+                                firetouchinterest(root, item, 1)
+                            end)
+                            if touched then pendingOrnamentPickup[item] = true end
+                        end
+                    elseif not item.Parent then
+                        unregisterOrnamentLoot(item)
                     end
                 end
             end
