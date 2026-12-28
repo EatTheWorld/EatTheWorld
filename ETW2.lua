@@ -652,7 +652,7 @@ function UI:Message(Title, Text, Time)
         ["CS Grab"] = UI.Theme.Combat,
         ["Flight"] = UI.Theme.Combat,
         ["PlayerGrab"] = UI.Theme.Combat,
-        ["Ragdoll"] = UI.Theme.Combat,
+        ["Aim Lock"] = UI.Theme.Combat,
         ["Speed"] = UI.Theme.Combat,
 
         ["Anti Anchor"] = UI.Theme.Defense,
@@ -741,11 +741,10 @@ local teleportGrabCleanup = nil
 local continuousGrabEnabled = false
 local continuousGrabUI = nil
 local continuousGrabConnection = nil
-local ragdolled = false
+local aimLockEnabled = false
 local createdAttachments = {}
 local createdConstraints = {}
 local disabledMotors = {}
-local ragdollGUI = nil
 local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
 local characterGeneration = 0
 
@@ -3575,176 +3574,114 @@ local function TogglePlayerGrabUI(enabled)
         pcall(function() oldGui:Destroy() end)
     end
 end
-local ragdollCharacterModel = nil
-local ragdollHumanoidState = nil
-local ragdollMotorStates = {}
-local ragdollPartStates = {}
-local ragdollSafetyConnection = nil
+local aimLockConnection = nil
+local aimLockCharacter = nil
+local aimLockHumanoid = nil
+local aimLockRoot = nil
+local aimLockDirection = nil
+local aimLockOriginalAutoRotate = nil
 
-local function clearRagdollObjects()
-    if ragdollSafetyConnection then
-        pcall(function() ragdollSafetyConnection:Disconnect() end)
-        ragdollSafetyConnection = nil
-    end
-    for _, constraint in ipairs(createdConstraints) do
-        if constraint and constraint.Parent then
-            pcall(function() constraint:Destroy() end)
-        end
-    end
-    for _, attachment in ipairs(createdAttachments) do
-        if attachment and attachment.Parent then
-            pcall(function() attachment:Destroy() end)
-        end
-    end
-    createdConstraints = {}
-    createdAttachments = {}
-end
-
-local function unragdollCharacter()
-    clearRagdollObjects()
-
-    local char = ragdollCharacterModel
-    if not char or not char.Parent then
-        char = LocalPlayer.Character
+local function stopAimLock()
+    if aimLockConnection then
+        pcall(function() aimLockConnection:Disconnect() end)
+        aimLockConnection = nil
     end
 
-    for motor, wasEnabled in pairs(ragdollMotorStates) do
-        if motor and motor.Parent then
-            pcall(function() motor.Enabled = wasEnabled end)
-        end
-    end
-    ragdollMotorStates = {}
-
-    for part, state in pairs(ragdollPartStates) do
-        if part and part.Parent then
-            pcall(function()
-                part.CanCollide = state.CanCollide
-                part.Massless = state.Massless
-            end)
-        end
-    end
-    ragdollPartStates = {}
-
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if hum then
+    if aimLockHumanoid and aimLockHumanoid.Parent and aimLockOriginalAutoRotate ~= nil then
         pcall(function()
-            if ragdollHumanoidState then
-                hum.AutoRotate = ragdollHumanoidState.AutoRotate
-                hum.PlatformStand = ragdollHumanoidState.PlatformStand
-                hum.RequiresNeck = ragdollHumanoidState.RequiresNeck
-            else
-                hum.AutoRotate = true
-                hum.PlatformStand = false
-                hum.RequiresNeck = true
-            end
-            if hum.Health > 0 then
-                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-            end
+            aimLockHumanoid.AutoRotate = aimLockOriginalAutoRotate
         end)
     end
-    ragdollHumanoidState = nil
-    ragdollCharacterModel = nil
+
+    aimLockCharacter = nil
+    aimLockHumanoid = nil
+    aimLockRoot = nil
+    aimLockDirection = nil
+    aimLockOriginalAutoRotate = nil
 end
 
-local function ragdollCharacter()
-    local char = LocalPlayer.Character
-    if not char or not char.Parent then return false end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if not hum or not root or hum.Health <= 0 then return false end
+local function captureAimLockCharacter(character)
+    if not character or not character.Parent then return false end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or humanoid.Health <= 0 then return false end
 
-    -- Clear stale state before creating a new ragdoll.
-    unragdollCharacter()
-    ragdollCharacterModel = char
-    ragdollHumanoidState = {
-        AutoRotate = hum.AutoRotate,
-        PlatformStand = hum.PlatformStand,
-        RequiresNeck = hum.RequiresNeck
-    }
-
-    -- Preserve original collision/mass settings; only stop self-collision on limbs.
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") then
-            ragdollPartStates[part] = {
-                CanCollide = part.CanCollide,
-                Massless = part.Massless
-            }
-            if part ~= root then
-                pcall(function() part.CanCollide = false end)
-            end
-        end
+    local look = root.CFrame.LookVector
+    local flatLook = Vector3.new(look.X, 0, look.Z)
+    if flatLook.Magnitude < 0.001 then
+        flatLook = Vector3.new(0, 0, -1)
+    else
+        flatLook = flatLook.Unit
     end
 
-    hum.RequiresNeck = false
-    hum.AutoRotate = false
-    hum.PlatformStand = true
+    aimLockCharacter = character
+    aimLockHumanoid = humanoid
+    aimLockRoot = root
+    aimLockDirection = flatLook
+    aimLockOriginalAutoRotate = humanoid.AutoRotate
 
-    for _, motor in ipairs(char:GetDescendants()) do
-        if motor:IsA("Motor6D") and motor.Part0 and motor.Part1 then
-            local motorName = motor.Name:lower()
-            -- Keep the root connection intact so the body cannot detach from its root.
-            if motorName ~= "root" and motorName ~= "rootjoint" then
-                local a0 = Instance.new("Attachment")
-                local a1 = Instance.new("Attachment")
-                a0.CFrame = motor.C0
-                a1.CFrame = motor.C1
-                a0.Parent = motor.Part0
-                a1.Parent = motor.Part1
-
-                local socket = Instance.new("BallSocketConstraint")
-                socket.Attachment0 = a0
-                socket.Attachment1 = a1
-                socket.LimitsEnabled = true
-                socket.TwistLimitsEnabled = true
-                socket.UpperAngle = 30
-                socket.TwistLowerAngle = -25
-                socket.TwistUpperAngle = 25
-                socket.Parent = motor.Part0
-
-                table.insert(createdAttachments, a0)
-                table.insert(createdAttachments, a1)
-                table.insert(createdConstraints, socket)
-                ragdollMotorStates[motor] = motor.Enabled
-                motor.Enabled = false
-            end
-        end
-    end
-
-    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
-
-    -- Emergency recovery: never let a ragdolled character keep falling below the map.
-    ragdollSafetyConnection = RunService.Heartbeat:Connect(function()
-        if not ragdolled then return end
-        if LocalPlayer.Character ~= char or not char.Parent or hum.Health <= 0 then
-            ragdolled = false
-            unragdollCharacter()
-            return
-        end
-        if root.Parent and root.Position.Y < (workspace.FallenPartsDestroyHeight + 35) then
-            ragdolled = false
-            unragdollCharacter()
-        end
+    pcall(function()
+        humanoid.AutoRotate = false
     end)
     return true
 end
 
-local function ToggleRagdoll(enabled)
-    if enabled == nil then enabled = not ragdolled end
-    if enabled == ragdolled then return end
+local function startAimLock()
+    stopAimLock()
 
-    if enabled then
-        local success = ragdollCharacter()
-        if not success then
-            ragdolled = false
-            Message("Ragdoll", "Ragdoll unavailable: character not ready", 3)
+    local character = LocalPlayer.Character
+    if not captureAimLockCharacter(character) then
+        return false
+    end
+
+    -- Preserve movement and joystick input; only hold the horizontal facing direction.
+    aimLockConnection = RunService.RenderStepped:Connect(function()
+        if not aimLockEnabled then return end
+
+        local currentCharacter = LocalPlayer.Character
+        if currentCharacter ~= aimLockCharacter then
+            if aimLockHumanoid and aimLockHumanoid.Parent and aimLockOriginalAutoRotate ~= nil then
+                pcall(function()
+                    aimLockHumanoid.AutoRotate = aimLockOriginalAutoRotate
+                end)
+            end
+            if not captureAimLockCharacter(currentCharacter) then return end
+        end
+
+        local humanoid = aimLockHumanoid
+        local root = aimLockRoot
+        local direction = aimLockDirection
+        if not humanoid or not root or not direction or not root.Parent or humanoid.Health <= 0 then
             return
         end
-        ragdolled = true
-        Message("Ragdoll", "Ragdoll enabled", 2)
+
+        local position = root.Position
+        local target = position + direction
+        pcall(function()
+            root.CFrame = CFrame.lookAt(position, target)
+        end)
+    end)
+
+    return true
+end
+
+local function ToggleAimLock(enabled)
+    if enabled == nil then enabled = not aimLockEnabled end
+    if enabled == aimLockEnabled then return end
+
+    if enabled then
+        aimLockEnabled = true
+        if not startAimLock() then
+            aimLockEnabled = false
+            stopAimLock()
+            Message("Aim Lock", "Character not ready", 3)
+            return
+        end
+        Message("Aim Lock", "Aim Lock enabled", 2)
     else
-        ragdolled = false
-        unragdollCharacter()
-        Message("Ragdoll", "Ragdoll disabled", 2)
+        aimLockEnabled = false
+        stopAimLock()
+        Message("Aim Lock", "Aim Lock disabled", 2)
     end
 end
 -- EatTheWorld PLAYER ESP | V2.2 card integrated into MountEiger Character section
@@ -5197,13 +5134,13 @@ end)
 combatSection:CreateToggle("CS Grab", function(enabled)
     toggleContinuousGrab(enabled)
 end)
-combatSection:CreateToggle("Ragdoll", function(enabled)
-    ToggleRagdoll(enabled)
+combatSection:CreateToggle("Aim Lock", function(enabled)
+    ToggleAimLock(enabled)
     for _, btn in ipairs(combatSection.Buttons) do
-        if btn.Name == "ToggleBtn_Ragdoll" then
+        if btn.Name == "ToggleBtn_Aim Lock" then
             local stateLabel = btn:FindFirstChildOfClass("TextLabel")
             if stateLabel then
-                stateLabel.Text = "Ragdoll"
+                stateLabel.Text = "Aim Lock"
                 stateLabel.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
             end
             break
@@ -6090,9 +6027,9 @@ local function EatTheWorldShutdownPreviousInstance()
         invisibilityConnections = {}
     end
 
-    if ragdolled and type(unragdollCharacter) == "function" then
-        attempt("Ragdoll restore", unragdollCharacter)
-        ragdolled = false
+    if aimLockEnabled then
+        aimLockEnabled = false
+        attempt("Aim Lock restore", stopAimLock)
     end
     if mapHidden and type(toggleMap) == "function" then
         attempt("Map restore", toggleMap)
