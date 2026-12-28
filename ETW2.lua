@@ -3575,72 +3575,174 @@ local function TogglePlayerGrabUI(enabled)
         pcall(function() oldGui:Destroy() end)
     end
 end
+local ragdollCharacterModel = nil
+local ragdollHumanoidState = nil
+local ragdollMotorStates = {}
+local ragdollPartStates = {}
+local ragdollSafetyConnection = nil
+
+local function clearRagdollObjects()
+    if ragdollSafetyConnection then
+        pcall(function() ragdollSafetyConnection:Disconnect() end)
+        ragdollSafetyConnection = nil
+    end
+    for _, constraint in ipairs(createdConstraints) do
+        if constraint and constraint.Parent then
+            pcall(function() constraint:Destroy() end)
+        end
+    end
+    for _, attachment in ipairs(createdAttachments) do
+        if attachment and attachment.Parent then
+            pcall(function() attachment:Destroy() end)
+        end
+    end
+    createdConstraints = {}
+    createdAttachments = {}
+end
+
+local function unragdollCharacter()
+    clearRagdollObjects()
+
+    local char = ragdollCharacterModel
+    if not char or not char.Parent then
+        char = LocalPlayer.Character
+    end
+
+    for motor, wasEnabled in pairs(ragdollMotorStates) do
+        if motor and motor.Parent then
+            pcall(function() motor.Enabled = wasEnabled end)
+        end
+    end
+    ragdollMotorStates = {}
+
+    for part, state in pairs(ragdollPartStates) do
+        if part and part.Parent then
+            pcall(function()
+                part.CanCollide = state.CanCollide
+                part.Massless = state.Massless
+            end)
+        end
+    end
+    ragdollPartStates = {}
+
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        pcall(function()
+            if ragdollHumanoidState then
+                hum.AutoRotate = ragdollHumanoidState.AutoRotate
+                hum.PlatformStand = ragdollHumanoidState.PlatformStand
+                hum.RequiresNeck = ragdollHumanoidState.RequiresNeck
+            else
+                hum.AutoRotate = true
+                hum.PlatformStand = false
+                hum.RequiresNeck = true
+            end
+            if hum.Health > 0 then
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+        end)
+    end
+    ragdollHumanoidState = nil
+    ragdollCharacterModel = nil
+end
+
 local function ragdollCharacter()
     local char = LocalPlayer.Character
-    if not char then return end
+    if not char or not char.Parent then return false end
     local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        hum:ChangeState(Enum.HumanoidStateType.Physics)
-        hum.AutoRotate = false
-    end
-    for _,v in pairs(char:GetDescendants()) do
-        if v:IsA("Motor6D") then
-            local a0 = Instance.new("Attachment")
-            local a1 = Instance.new("Attachment")
-            a0.CFrame = v.C0
-            a1.CFrame = v.C1
-            a0.Parent = v.Part0
-            a1.Parent = v.Part1
-            local socket = Instance.new("BallSocketConstraint")
-            socket.Attachment0 = a0
-            socket.Attachment1 = a1
-            socket.LimitsEnabled = true
-            socket.TwistLimitsEnabled = true
-            socket.UpperAngle = 45
-            socket.TwistLowerAngle = -45
-            socket.TwistUpperAngle = 45
-            socket.Parent = v.Part0
-            table.insert(createdAttachments,a0)
-            table.insert(createdAttachments,a1)
-            table.insert(createdConstraints,socket)
-            table.insert(disabledMotors,v)
-            v.Enabled = false
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not hum or not root or hum.Health <= 0 then return false end
+
+    -- Clear stale state before creating a new ragdoll.
+    unragdollCharacter()
+    ragdollCharacterModel = char
+    ragdollHumanoidState = {
+        AutoRotate = hum.AutoRotate,
+        PlatformStand = hum.PlatformStand,
+        RequiresNeck = hum.RequiresNeck
+    }
+
+    -- Preserve original collision/mass settings; only stop self-collision on limbs.
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            ragdollPartStates[part] = {
+                CanCollide = part.CanCollide,
+                Massless = part.Massless
+            }
+            if part ~= root then
+                pcall(function() part.CanCollide = false end)
+            end
         end
     end
+
+    hum.RequiresNeck = false
+    hum.AutoRotate = false
+    hum.PlatformStand = true
+
+    for _, motor in ipairs(char:GetDescendants()) do
+        if motor:IsA("Motor6D") and motor.Part0 and motor.Part1 then
+            local motorName = motor.Name:lower()
+            -- Keep the root connection intact so the body cannot detach from its root.
+            if motorName ~= "root" and motorName ~= "rootjoint" then
+                local a0 = Instance.new("Attachment")
+                local a1 = Instance.new("Attachment")
+                a0.CFrame = motor.C0
+                a1.CFrame = motor.C1
+                a0.Parent = motor.Part0
+                a1.Parent = motor.Part1
+
+                local socket = Instance.new("BallSocketConstraint")
+                socket.Attachment0 = a0
+                socket.Attachment1 = a1
+                socket.LimitsEnabled = true
+                socket.TwistLimitsEnabled = true
+                socket.UpperAngle = 30
+                socket.TwistLowerAngle = -25
+                socket.TwistUpperAngle = 25
+                socket.Parent = motor.Part0
+
+                table.insert(createdAttachments, a0)
+                table.insert(createdAttachments, a1)
+                table.insert(createdConstraints, socket)
+                ragdollMotorStates[motor] = motor.Enabled
+                motor.Enabled = false
+            end
+        end
+    end
+
+    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
+
+    -- Emergency recovery: never let a ragdolled character keep falling below the map.
+    ragdollSafetyConnection = RunService.Heartbeat:Connect(function()
+        if not ragdolled then return end
+        if LocalPlayer.Character ~= char or not char.Parent or hum.Health <= 0 then
+            ragdolled = false
+            unragdollCharacter()
+            return
+        end
+        if root.Parent and root.Position.Y < (workspace.FallenPartsDestroyHeight + 35) then
+            ragdolled = false
+            unragdollCharacter()
+        end
+    end)
+    return true
 end
-local function unragdollCharacter()
-    local char = LocalPlayer.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-        hum.AutoRotate = true
-    end
-    for _,v in pairs(createdConstraints) do
-        if v then
-            v:Destroy()
+
+local function ToggleRagdoll(enabled)
+    if enabled == nil then enabled = not ragdolled end
+    if enabled == ragdolled then return end
+
+    if enabled then
+        local success = ragdollCharacter()
+        if not success then
+            ragdolled = false
+            Message("Ragdoll", "Ragdoll unavailable: character not ready", 3)
+            return
         end
-    end
-    for _,v in pairs(createdAttachments) do
-        if v then
-            v:Destroy()
-        end
-    end
-    for _,v in pairs(disabledMotors) do
-        if v then
-            v.Enabled = true
-        end
-    end
-    createdAttachments = {}
-    createdConstraints = {}
-    disabledMotors = {}
-end
-local function ToggleRagdoll()
-    ragdolled = not ragdolled
-    if ragdolled then
-        ragdollCharacter()
+        ragdolled = true
         Message("Ragdoll", "Ragdoll enabled", 2)
     else
+        ragdolled = false
         unragdollCharacter()
         Message("Ragdoll", "Ragdoll disabled", 2)
     end
@@ -5096,7 +5198,7 @@ combatSection:CreateToggle("CS Grab", function(enabled)
     toggleContinuousGrab(enabled)
 end)
 combatSection:CreateToggle("Ragdoll", function(enabled)
-    ToggleRagdoll()
+    ToggleRagdoll(enabled)
     for _, btn in ipairs(combatSection.Buttons) do
         if btn.Name == "ToggleBtn_Ragdoll" then
             local stateLabel = btn:FindFirstChildOfClass("TextLabel")
