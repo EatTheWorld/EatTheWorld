@@ -824,7 +824,7 @@ local function getRespawnPosition()
         return Vector3.new(0, 40, 0), 0
     end
 end
--- Action Pack owns every external connection and can be fully stopped.
+-- ===== MountEiger Emotes module (integrated; source logic retained) =====
 local actionPackEnabled = false
 local actionPackGeneration = 0
 local actionPackGui = nil
@@ -2006,6 +2006,11 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
     table.sort(Emotes, function(a, b)
         return a.name:lower() < b.name:lower()
     end)
+
+    -- Thumbnail audit is performed per tile below. The previous bulk audit
+    -- matched callback content IDs against the original rbxthumb URL, which
+    -- can differ in format and let failed/blank thumbnails slip through.
+    -- Keep the Emotes data list intact; only unusable visual tiles are skipped.
     if isfile("FavoritedEmotes.txt") then
         local success, data = pcall(function()
             return HttpService:JSONDecode(readfile("FavoritedEmotes.txt"))
@@ -2035,6 +2040,34 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
         FavoritedEmotes = UpdatedFavorites
         writefile("FavoritedEmotes.txt", HttpService:JSONEncode(FavoritedEmotes))
     end
+    local thumbnailLoadWorkers = 0
+    local MAX_THUMBNAIL_WORKERS = 12
+    local ContentProvider = game:GetService("ContentProvider")
+
+    -- Keep visible emote numbers synchronized with the actual UIGridLayout order.
+    -- Random and non-emote controls are excluded; failed thumbnails never consume a number.
+    local function renumberVisibleEmotes()
+        local buttons = {}
+        for _, child in ipairs(Frame:GetChildren()) do
+            if child:IsA("ImageButton") and child:FindFirstChild("number") then
+                table.insert(buttons, child)
+            end
+        end
+        table.sort(buttons, function(a, b)
+            if a.LayoutOrder == b.LayoutOrder then
+                return a.Name < b.Name
+            end
+            return a.LayoutOrder < b.LayoutOrder
+        end)
+        local number = 0
+        for _, button in ipairs(buttons) do
+            if button.Visible then
+                number = number + 1
+                button.number.Text = tostring(number)
+            end
+        end
+    end
+
     local function CharacterAdded(Character)
         if not actionPackEnabled or thisGeneration ~= actionPackGeneration then return end
         for _, v in pairs(Frame:GetChildren()) do
@@ -2068,7 +2101,7 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
             EmoteName.Text = "Random"
         end)
         randomButton.Parent = Frame
-        for i, Emote in pairs(Emotes) do
+        for i, Emote in ipairs(Emotes) do
             if not actionPackEnabled or thisGeneration ~= actionPackGeneration then return end
             pcall(function()
                 Description:AddEmote(Emote.name, Emote.id)
@@ -2080,7 +2113,7 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
             EmoteButton:SetAttribute("name", Emote.name)
             Corner:Clone().Parent = EmoteButton
             EmoteButton.Image = Emote.icon
-            EmoteButton.BackgroundTransparency = 0.5
+            EmoteButton.BackgroundTransparency = 1
             EmoteButton.BackgroundColor3 = Color3.new(0, 0, 0)
             EmoteButton.BorderSizePixel = 0
             ratio:Clone().Parent = EmoteButton
@@ -2100,7 +2133,34 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
             UIStroke.Transparency = 0.5
             UIStroke.Parent = EmoteNumber
             EmoteNumber.Parent = EmoteButton
-            EmoteButton.Parent = Frame
+            -- Preload each thumbnail before adding its tile to the grid.
+            -- Failed/blank fetches never occupy a UIGridLayout cell.
+            -- Limit concurrent requests to keep mobile memory/network load bounded.
+            task.spawn(function()
+                while thumbnailLoadWorkers >= MAX_THUMBNAIL_WORKERS do
+                    if not actionPackEnabled or thisGeneration ~= actionPackGeneration then
+                        pcall(function() EmoteButton:Destroy() end)
+                        return
+                    end
+                    task.wait(0.05)
+                end
+                thumbnailLoadWorkers = thumbnailLoadWorkers + 1
+                local fetchStatus = nil
+                local preloadOK = pcall(function()
+                    ContentProvider:PreloadAsync({Emote.icon}, function(_, status)
+                        fetchStatus = status
+                    end)
+                end)
+                thumbnailLoadWorkers = math.max(0, thumbnailLoadWorkers - 1)
+                if preloadOK and fetchStatus == Enum.AssetFetchStatus.Success
+                    and actionPackEnabled and thisGeneration == actionPackGeneration then
+                    EmoteButton.BackgroundTransparency = 0.5
+                    EmoteButton.Parent = Frame
+                    renumberVisibleEmotes()
+                else
+                    pcall(function() EmoteButton:Destroy() end)
+                end
+            end)
             EmoteButton.MouseButton1Click:Connect(function()
                 PlayEmote(Emote.name, Emote.id)
             end)
@@ -2133,21 +2193,10 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
                 if FavoritesFrame.Visible then
                     EmoteButton.Visible = table.find(FavoritedEmotes, Emote.id) ~= nil
                 end
+                renumberVisibleEmotes()
             end)
         end
-        for i = 1, 9 do
-            local filler = Instance.new("Frame")
-            filler.LayoutOrder = 2147483647
-            filler.Name = "filler"
-            filler.BackgroundTransparency = 1
-            filler.BorderSizePixel = 0
-            ratio:Clone().Parent = filler
-            filler.Visible = true
-            filler.Parent = Frame
-            filler.MouseEnter:Connect(function()
-                EmoteName.Text = "Select an Emote"
-            end)
-        end
+        -- Empty filler tiles removed; only real emote buttons are displayed.
     end
     if LocalPlayer.Character then
         CharacterAdded(LocalPlayer.Character)
@@ -2170,10 +2219,8 @@ addEmote("Dab-Classic", 10293847566547, 39, "Aug 08, 2025")
         Text = "Emotes gui is here!",
         Duration = 10
     })
-    pcall(function()
-        game.Players.LocalPlayer.PlayerGui.ContextActionGui:Destroy()
-    end)
 end
+
 do
     LocalPlayer.Idled:Connect(function()
         VirtualUser:CaptureController()
