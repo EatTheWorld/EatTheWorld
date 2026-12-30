@@ -4889,8 +4889,12 @@ local function openLanguagePanel()
 end
 
 local languageFeatureButton = settingSection:CreateButton("Language Switcher", openLanguagePanel)
+-- A single button must occupy a full row and set the section's expanded height.
+languageFeatureButton.Size = UDim2.new(1, 0, 0, 31)
+languageFeatureButton.Position = UDim2.new(0, 0, 0, 0)
+settingSection.ContentY = 31
 local languageFeatureLabel = languageFeatureButton:FindFirstChildOfClass("TextLabel")
-if languageFeatureLabel then languageFeatureLabel.TextSize = 10 end
+if languageFeatureLabel then languageFeatureLabel.TextSize = 12 end
 mainUI.MainGui.Destroying:Connect(closeLanguagePanel)
 defenseSection:CreateToggle("AntiGrab", function(enabled)
     setEscapeEnabled(enabled)
