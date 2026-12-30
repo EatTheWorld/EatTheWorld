@@ -213,6 +213,75 @@ UI.Theme = {
     Setting = Color3.fromRGB(205, 133, 105), -- Peach
     Row = Color3.fromRGB(17, 22, 48)
 }
+-- ================================================================
+-- ETW GLOBAL LANGUAGE SYSTEM
+-- Translates every registered panel label without changing feature logic.
+-- Default language: Indonesia. Eight languages are supported.
+-- ================================================================
+local ETW_LANGUAGE_NAMES = {"Indonesia", "English", "中文", "Русский", "日本語", "한국어", "Tiếng Việt", "Español"}
+local ETW_LANGUAGE_INDEX = 1
+local ETW_TEXT_KEYS = {
+    "AutoFarm", "Character", "Combat", "Defense", "Setting",
+    "Auto Farm", "Auto Collect", "Auto Claim", "Move Assist", "Map Reveal", "Auto Eat",
+    "AntiGrab", "Anti Anchor", "Anti Fall", "Wall Clip", "Flight", "Gravity Lock",
+    "CS Grab", "Aim Lock", "ESP", "Emotes", "Invisibility", "Speed", "Platform",
+    "PlatGuard", "SkyWalk", "GroundWalk", "Hide Map", "Stats", "PlayerGrab", "Blink Grab",
+    "Language Switcher", "Language", "Tap to change language", "Enabled", "Disabled",
+    "ON", "OFF", "Close", "Cancel", "Confirm", "Select Player", "No Player Selected",
+    "Player List", "Refresh", "Back", "Save", "Setting"
+}
+local ETW_TRANSLATIONS = {
+    [1] = {"AutoFarm","Karakter","Pertarungan","Pertahanan","Pengaturan","Auto Farm","Auto Kumpulkan","Auto Klaim","Bantuan Gerak","Buka Peta","Auto Makan","Anti Grab","Anti Jangkar","Anti Jatuh","Tembus Dinding","Terbang","Kunci Gravitasi","CS Grab","Kunci Bidik","ESP","Emote","Tak Terlihat","Kecepatan","Platform","Penjaga Platform","Jalan Langit","Jalan Tanah","Sembunyikan Peta","Statistik","Ambil Pemain","Blink Grab","Pengalih Bahasa","Bahasa","Ketuk untuk ganti bahasa","Aktif","Nonaktif","NYALA","MATI","Tutup","Batal","Konfirmasi","Pilih Pemain","Belum Ada Pemain Dipilih","Daftar Pemain","Segarkan","Kembali","Simpan","Pengaturan"},
+    [2] = {"AutoFarm","Character","Combat","Defense","Setting","Auto Farm","Auto Collect","Auto Claim","Move Assist","Map Reveal","Auto Eat","AntiGrab","Anti Anchor","Anti Fall","Wall Clip","Flight","Gravity Lock","CS Grab","Aim Lock","ESP","Emotes","Invisibility","Speed","Platform","PlatGuard","SkyWalk","GroundWalk","Hide Map","Stats","PlayerGrab","Blink Grab","Language Switcher","Language","Tap to change language","Enabled","Disabled","ON","OFF","Close","Cancel","Confirm","Select Player","No Player Selected","Player List","Refresh","Back","Save","Setting"},
+    [3] = {"自动农场","角色","战斗","防御","设置","自动农场","自动收集","自动领取","移动辅助","地图显示","自动进食","防抓取","防锚定","防坠落","穿墙","飞行","重力锁定","CS抓取","瞄准锁定","透视","表情动作","隐身","速度","平台","平台保护","空中行走","地面行走","隐藏地图","状态","抓取玩家","闪现抓取","语言切换","语言","点击切换语言","已启用","已禁用","开启","关闭","关闭","取消","确认","选择玩家","未选择玩家","玩家列表","刷新","返回","保存","设置"},
+    [4] = {"Автоферма","Персонаж","Бой","Защита","Настройки","Автоферма","Автосбор","Автополучение","Помощь в движении","Показать карту","Автокормление","Антизахват","Антиякорь","Антипадение","Проход сквозь стены","Полёт","Блокировка гравитации","CS Захват","Автонаведение","ESP","Эмоции","Невидимость","Скорость","Платформа","Защита платформы","Хождение в небе","Хождение по земле","Скрыть карту","Статистика","Захват игрока","Мгновенный захват","Переключатель языка","Язык","Нажмите для смены языка","Включено","Выключено","ВКЛ","ВЫКЛ","Закрыть","Отмена","Подтвердить","Выбрать игрока","Игрок не выбран","Список игроков","Обновить","Назад","Сохранить","Настройки"},
+    [5] = {"自動ファーム","キャラクター","戦闘","防御","設定","自動ファーム","自動収集","自動受取","移動補助","マップ表示","自動で食べる","掴み防止","アンカー防止","落下防止","壁抜け","飛行","重力ロック","CSグラブ","エイムロック","ESP","エモート","透明化","速度","プラットフォーム","足場ガード","スカイウォーク","地上歩行","マップを隠す","ステータス","プレイヤーを掴む","ブリンクグラブ","言語切替","言語","タップして言語を変更","有効","無効","オン","オフ","閉じる","キャンセル","確認","プレイヤーを選択","未選択","プレイヤー一覧","更新","戻る","保存","設定"},
+    [6] = {"자동 파밍","캐릭터","전투","방어","설정","자동 파밍","자동 수집","자동 받기","이동 보조","지도 표시","자동 먹기","잡기 방지","고정 방지","낙하 방지","벽 통과","비행","중력 잠금","CS 잡기","조준 고정","ESP","이모트","투명화","속도","플랫폼","플랫폼 보호","스카이워크","지면 걷기","지도 숨기기","상태","플레이어 잡기","블링크 잡기","언어 전환","언어","눌러서 언어 변경","활성화","비활성화","켜짐","꺼짐","닫기","취소","확인","플레이어 선택","선택된 플레이어 없음","플레이어 목록","새로고침","뒤로","저장","설정"},
+    [7] = {"Tự động cày","Nhân vật","Chiến đấu","Phòng thủ","Cài đặt","Tự động cày","Tự động thu thập","Tự động nhận","Hỗ trợ di chuyển","Hiện bản đồ","Tự động ăn","Chống bị bắt","Chống neo","Chống rơi","Xuyên tường","Bay","Khóa trọng lực","CS Grab","Khóa ngắm","ESP","Biểu cảm","Tàng hình","Tốc độ","Bệ","Bảo vệ bệ","Đi trên trời","Đi trên đất","Ẩn bản đồ","Trạng thái","Bắt người chơi","Bắt chớp nhoáng","Chuyển ngôn ngữ","Ngôn ngữ","Chạm để đổi ngôn ngữ","Đã bật","Đã tắt","BẬT","TẮT","Đóng","Hủy","Xác nhận","Chọn người chơi","Chưa chọn người chơi","Danh sách người chơi","Làm mới","Quay lại","Lưu","Cài đặt"},
+    [8] = {"Granja automática","Personaje","Combate","Defensa","Ajustes","Granja automática","Recoger automáticamente","Reclamar automáticamente","Asistencia de movimiento","Mostrar mapa","Comer automáticamente","Antiagarre","Anti anclaje","Anticaída","Atravesar paredes","Vuelo","Bloqueo de gravedad","Agarre CS","Bloqueo de mira","ESP","Emotes","Invisibilidad","Velocidad","Plataforma","Protección de plataforma","Caminar por el cielo","Caminar por el suelo","Ocultar mapa","Estadísticas","Agarrar jugador","Agarre relámpago","Selector de idioma","Idioma","Toca para cambiar idioma","Activado","Desactivado","ENC","APAG","Cerrar","Cancelar","Confirmar","Seleccionar jugador","Ningún jugador seleccionado","Lista de jugadores","Actualizar","Atrás","Guardar","Ajustes"}
+}
+local ETW_TRANSLATION_MAPS = {}
+for langIndex, row in pairs(ETW_TRANSLATIONS) do
+    local map = {}
+    for i, key in ipairs(ETW_TEXT_KEYS) do map[key] = row[i] or key end
+    ETW_TRANSLATION_MAPS[langIndex] = map
+end
+-- Additional labels used by the custom Emotes and player-list subpanels.
+local ETW_EXTRA_TRANSLATIONS = {
+    [1] = { ["Close"]="Tutup", ["Open"]="Buka", ["Loading.."]="Memuat..", ["Select an Emote"]="Pilih Emote", ["Favorites"]="Favorit", ["Search"]="Cari", ["Random"]="Acak", ["No other players"]="Tidak ada pemain lain", ["OFF | Choose a player"]="MATI | Pilih pemain" },
+    [2] = { ["Close"]="Close", ["Open"]="Open", ["Loading.."]="Loading..", ["Select an Emote"]="Select an Emote", ["Favorites"]="Favorites", ["Search"]="Search", ["Random"]="Random", ["No other players"]="No other players", ["OFF | Choose a player"]="OFF | Choose a player" },
+    [3] = { ["Close"]="关闭", ["Open"]="打开", ["Loading.."]="加载中..", ["Select an Emote"]="选择表情动作", ["Favorites"]="收藏", ["Search"]="搜索", ["Random"]="随机", ["No other players"]="没有其他玩家", ["OFF | Choose a player"]="关闭 | 选择玩家" },
+    [4] = { ["Close"]="Закрыть", ["Open"]="Открыть", ["Loading.."]="Загрузка..", ["Select an Emote"]="Выбрать эмоцию", ["Favorites"]="Избранное", ["Search"]="Поиск", ["Random"]="Случайно", ["No other players"]="Нет других игроков", ["OFF | Choose a player"]="ВЫКЛ | Выберите игрока" },
+    [5] = { ["Close"]="閉じる", ["Open"]="開く", ["Loading.."]="読み込み中..", ["Select an Emote"]="エモートを選択", ["Favorites"]="お気に入り", ["Search"]="検索", ["Random"]="ランダム", ["No other players"]="他のプレイヤーはいません", ["OFF | Choose a player"]="オフ | プレイヤーを選択" },
+    [6] = { ["Close"]="닫기", ["Open"]="열기", ["Loading.."]="로딩 중..", ["Select an Emote"]="이모트 선택", ["Favorites"]="즐겨찾기", ["Search"]="검색", ["Random"]="무작위", ["No other players"]="다른 플레이어 없음", ["OFF | Choose a player"]="꺼짐 | 플레이어 선택" },
+    [7] = { ["Close"]="Đóng", ["Open"]="Mở", ["Loading.."]="Đang tải..", ["Select an Emote"]="Chọn biểu cảm", ["Favorites"]="Yêu thích", ["Search"]="Tìm kiếm", ["Random"]="Ngẫu nhiên", ["No other players"]="Không có người chơi khác", ["OFF | Choose a player"]="TẮT | Chọn người chơi" },
+    [8] = { ["Close"]="Cerrar", ["Open"]="Abrir", ["Loading.."]="Cargando..", ["Select an Emote"]="Seleccionar emote", ["Favorites"]="Favoritos", ["Search"]="Buscar", ["Random"]="Aleatorio", ["No other players"]="No hay otros jugadores", ["OFF | Choose a player"]="APAG | Elegir jugador" }
+}
+for langIndex, extra in pairs(ETW_EXTRA_TRANSLATIONS) do
+    for source, translated in pairs(extra) do
+        ETW_TRANSLATION_MAPS[langIndex][source] = translated
+    end
+end
+local function ETW_TranslateText(source)
+    local map = ETW_TRANSLATION_MAPS[ETW_LANGUAGE_INDEX] or ETW_TRANSLATION_MAPS[1]
+    return map[source] or source
+end
+local function ETW_RefreshPanelLanguage(root)
+    if not root then return end
+    for _, obj in ipairs(root:GetDescendants()) do
+        if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+            local original = obj:GetAttribute("ETW_OriginalText")
+            if original == nil then
+                original = obj.Text
+                obj:SetAttribute("ETW_OriginalText", original)
+            end
+            if original ~= "+" and original ~= "-" and original ~= "" then
+                obj.Text = ETW_TranslateText(original)
+            end
+        end
+    end
+end
+
 function UI:NewWindow(title)
     local self = setmetatable({}, UI)
     self._connections = {}
@@ -621,6 +690,8 @@ function UI:NewSection(title)
     return section
 end
 function UI:Message(Title, Text, Time)
+    Title = ETW_TranslateText(Title)
+    Text = ETW_TranslateText(Text)
     local notification = Instance.new("ScreenGui")
     notification.Name = "Notification_" .. tostring(math.random(1000, 9999))
     notification.ResetOnSpawn = false
@@ -667,7 +738,6 @@ function UI:Message(Title, Text, Time)
         ["PlatGuard"] = UI.Theme.Defense,
         ["Platform"] = UI.Theme.Defense,
         ["SkyWalk"] = UI.Theme.Defense,
-        ["Language"] = UI.Theme.Setting,
         ["Unanchor"] = UI.Theme.Defense
     }
 
@@ -4734,168 +4804,6 @@ local figureSection = mainUI:NewSection("Character")
 local combatSection = mainUI:NewSection("Combat")
 local defenseSection = mainUI:NewSection("Defense")
 local settingSection = mainUI:NewSection("Setting")
-
--- LANGUAGE SWITCHER: compact, draggable selector; does not alter game features.
-local languageOptions = {
-    {id = "id", name = "Indonesia", title = "Pengalih Bahasa", button = "Ganti Bahasa", hint = "Tekan tombol untuk mengganti bahasa", status = "Bahasa aktif:", close = "Tutup"},
-    {id = "en", name = "English", title = "Language Switcher", button = "Change Language", hint = "Tap the button to change language", status = "Active language:", close = "Close"},
-    {id = "zh", name = "中文", title = "语言切换", button = "切换语言", hint = "点击按钮切换语言", status = "当前语言：", close = "关闭"},
-    {id = "ru", name = "Русский", title = "Переключатель языка", button = "Сменить язык", hint = "Нажмите кнопку, чтобы сменить язык", status = "Текущий язык:", close = "Закрыть"},
-    {id = "ja", name = "日本語", title = "言語切り替え", button = "言語を変更", hint = "ボタンを押して言語を変更", status = "現在の言語：", close = "閉じる"},
-    {id = "ko", name = "한국어", title = "언어 변경", button = "언어 변경하기", hint = "버튼을 눌러 언어 변경", status = "현재 언어:", close = "닫기"},
-    {id = "vi", name = "Tiếng Việt", title = "Chuyển đổi ngôn ngữ", button = "Đổi ngôn ngữ", hint = "Nhấn nút để đổi ngôn ngữ", status = "Ngôn ngữ hiện tại:", close = "Đóng"},
-    {id = "es", name = "Español", title = "Selector de idioma", button = "Cambiar idioma", hint = "Pulsa el botón para cambiar el idioma", status = "Idioma activo:", close = "Cerrar"}
-}
-local currentLanguageIndex = 1
-local languagePanel = nil
-local languagePanelConnections = {}
-
-local function closeLanguagePanel()
-    for _, connection in ipairs(languagePanelConnections) do
-        if connection and connection.Connected then connection:Disconnect() end
-    end
-    table.clear(languagePanelConnections)
-    if languagePanel then
-        languagePanel:Destroy()
-        languagePanel = nil
-    end
-end
-
-local function openLanguagePanel()
-    if languagePanel and languagePanel.Parent then
-        languagePanel.Visible = true
-        return
-    end
-
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "ETWLanguageSwitcher"
-    gui.ResetOnSpawn = false
-    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    gui.Parent = playerGui
-    languagePanel = gui
-
-    local panel = Instance.new("Frame")
-    panel.Name = "LanguagePanel"
-    panel.Size = UDim2.new(0, 190, 0, 150)
-    panel.Position = UDim2.new(0.5, -95, 0.5, -75)
-    panel.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
-    panel.BorderSizePixel = 0
-    panel.Parent = gui
-    Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(90, 95, 110)
-    stroke.Thickness = 1
-    stroke.Parent = panel
-
-    local header = Instance.new("TextLabel")
-    header.Name = "Title"
-    header.Size = UDim2.new(1, -38, 0, 27)
-    header.Position = UDim2.new(0, 10, 0, 5)
-    header.BackgroundTransparency = 1
-    header.Font = Enum.Font.GothamBold
-    header.TextSize = 12
-    header.TextColor3 = Color3.fromRGB(255, 255, 255)
-    header.TextXAlignment = Enum.TextXAlignment.Left
-    header.Parent = panel
-
-    local close = Instance.new("TextButton")
-    close.Name = "Close"
-    close.Size = UDim2.new(0, 25, 0, 25)
-    close.Position = UDim2.new(1, -30, 0, 4)
-    close.BackgroundColor3 = Color3.fromRGB(65, 68, 78)
-    close.TextColor3 = Color3.new(1, 1, 1)
-    close.Font = Enum.Font.GothamBold
-    close.TextSize = 12
-    close.Parent = panel
-    Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
-
-    local hint = Instance.new("TextLabel")
-    hint.Name = "Hint"
-    hint.Size = UDim2.new(1, -20, 0, 25)
-    hint.Position = UDim2.new(0, 10, 0, 34)
-    hint.BackgroundTransparency = 1
-    hint.Font = Enum.Font.Gotham
-    hint.TextSize = 10
-    hint.TextColor3 = Color3.fromRGB(190, 195, 205)
-    hint.TextWrapped = true
-    hint.Parent = panel
-
-    local change = Instance.new("TextButton")
-    change.Name = "ChangeLanguage"
-    change.Size = UDim2.new(1, -20, 0, 34)
-    change.Position = UDim2.new(0, 10, 0, 65)
-    change.BackgroundColor3 = Color3.fromRGB(55, 70, 100)
-    change.TextColor3 = Color3.new(1, 1, 1)
-    change.Font = Enum.Font.GothamBold
-    change.TextSize = 11
-    change.Parent = panel
-    Instance.new("UICorner", change).CornerRadius = UDim.new(0, 7)
-
-    local status = Instance.new("TextLabel")
-    status.Name = "LanguageStatus"
-    status.Size = UDim2.new(1, -20, 0, 25)
-    status.Position = UDim2.new(0, 10, 0, 108)
-    status.BackgroundTransparency = 1
-    status.Font = Enum.Font.GothamMedium
-    status.TextSize = 10
-    status.TextColor3 = Color3.fromRGB(235, 235, 240)
-    status.TextXAlignment = Enum.TextXAlignment.Center
-    status.Parent = panel
-
-    local function refreshLanguageText()
-        local item = languageOptions[currentLanguageIndex]
-        header.Text = item.title
-        change.Text = item.button .. "  ›"
-        hint.Text = item.hint
-        status.Text = item.status .. " " .. item.name
-        close.Text = "×"
-        close:SetAttribute("CloseLabel", item.close)
-    end
-    refreshLanguageText()
-
-    table.insert(languagePanelConnections, change.MouseButton1Click:Connect(function()
-        currentLanguageIndex = (currentLanguageIndex % #languageOptions) + 1
-        refreshLanguageText()
-        Message("Language", languageOptions[currentLanguageIndex].name, 2)
-    end))
-    table.insert(languagePanelConnections, close.MouseButton1Click:Connect(closeLanguagePanel))
-
-    -- Drag the compact panel by its title area (mouse and touch).
-    local dragging = false
-    local dragInput = nil
-    local dragStart = nil
-    local startPosition = nil
-    table.insert(languagePanelConnections, header.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragInput = input
-            dragStart = input.Position
-            startPosition = panel.Position
-        end
-    end))
-    table.insert(languagePanelConnections, UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X, startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
-        end
-    end))
-    table.insert(languagePanelConnections, UserInputService.InputEnded:Connect(function(input)
-        if input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-            dragInput = nil
-        end
-    end))
-end
-
-local languageFeatureButton = settingSection:CreateButton("Language Switcher", openLanguagePanel)
--- A single button must occupy a full row and set the section's expanded height.
-languageFeatureButton.Size = UDim2.new(1, 0, 0, 31)
-languageFeatureButton.Position = UDim2.new(0, 0, 0, 0)
-settingSection.ContentY = 31
-local languageFeatureLabel = languageFeatureButton:FindFirstChildOfClass("TextLabel")
-if languageFeatureLabel then languageFeatureLabel.TextSize = 12 end
-mainUI.MainGui.Destroying:Connect(closeLanguagePanel)
 defenseSection:CreateToggle("AntiGrab", function(enabled)
     setEscapeEnabled(enabled)
 end)
@@ -6055,6 +5963,28 @@ LocalPlayer.CharacterAdded:Connect(function(newCharacter)
         startAntiFall(newCharacter)
     end
 end)
+-- Global language control: cycles through all eight languages and refreshes the whole ETW panel.
+local languageButton
+languageButton = settingSection:CreateButton("Language Switcher", function()
+    ETW_LANGUAGE_INDEX = (ETW_LANGUAGE_INDEX % #ETW_LANGUAGE_NAMES) + 1
+    ETW_RefreshPanelLanguage(mainUI.MainGui)
+    ETW_RefreshPanelLanguage(PlayerGui)
+    if languageButton then
+        local label = languageButton:FindFirstChildOfClass("TextLabel")
+        if label then
+            label:SetAttribute("ETW_OriginalText", "Language Switcher")
+            label.Text = ETW_TranslateText("Language Switcher") .. ": " .. ETW_LANGUAGE_NAMES[ETW_LANGUAGE_INDEX]
+        end
+    end
+end)
+ETW_RefreshPanelLanguage(mainUI.MainGui)
+ETW_RefreshPanelLanguage(PlayerGui)
+if languageButton then
+    local label = languageButton:FindFirstChildOfClass("TextLabel")
+    if label then label.Text = ETW_TranslateText("Language Switcher") .. ": " .. ETW_LANGUAGE_NAMES[ETW_LANGUAGE_INDEX] end
+end
+
+
 getgenv().FPDH = workspace.FallenPartsDestroyHeight
 -- Built-in startup notification removed; EatTheWorld startup UI is used instead.
 
