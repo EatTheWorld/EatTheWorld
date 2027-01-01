@@ -6051,16 +6051,8 @@ local function EatTheWorldShutdownPreviousInstance()
     if continuousGrabUI then
         attempt("CS Grab UI", function() continuousGrabUI:Destroy(); continuousGrabUI = nil end)
     end
-    if invisibilityGui then
-        attempt("Invisible UI", function() invisibilityGui:Destroy(); invisibilityGui = nil end)
-    end
-    if invisibilityConnections then
-        for _, connection in pairs(invisibilityConnections) do
-            if connection and connection.Connected then
-                attempt("Invisible connection", function() connection:Disconnect() end)
-            end
-        end
-        invisibilityConnections = {}
+    if type(clearRagdoll) == "function" then
+        attempt("Ragdoll restore", clearRagdoll)
     end
 
     if aimLockEnabled then
